@@ -1093,6 +1093,7 @@ tbody tr:hover {
                 <li><b>Йога</b> — позиция уходит в отдельный блок «ЙОГА» в самом низу файла; там её можно удалить руками в конкретный день. ОПС Yoga и каркасы остаются на своих местах.</li>
                 <li><b>Убрать</b> — позиция не попадает в файл вообще.</li>
                 <li>Позиции с б/п, окраской и «под хром» убираются автоматически, если есть такая же покрытая деталь (ч/м, хром, б/м, ч/э).</li>
+                <li>Все б/м-позиции сворачиваются в одну строку: <b>ч/м+б/м</b> (или <b>ч/э+б/м</b>, если ч/м у позиции нет), количество — «X+Y». Например: «Пластина подлокотника 6D | ч/м+б/м | 64+4». Если в этот день есть только б/м — строка всё равно будет «ч/м+б/м» с количеством «0+X».</li>
                 <li>Строки «резка» и строки с чертёжным номером в скобках (при наличии базовой строки) убираются автоматически; исключение — «Скоба Y4DT (7281.05.00.208)».</li>
                 <li>Некоторые позиции сворачиваются в одну строку автоматически. Свёртка собирается, только если все её составляющие в одном блоке (все «В списке» или все «Йога»). Чтобы убрать или перенести свёрнутую строку, отметьте все её составляющие; если отметить только одну — она не свернётся, а остальные останутся отдельными строками.</li>
                 <li>Пары «Левый»/«Правый» сворачиваются в одну строку «(Левый + Правый)». Чтобы убрать или перенести такую пару, отметьте обе стороны.</li>
@@ -3861,7 +3862,7 @@ window.RESERVE_RAW_ITEMS = [
 // Настройки резерва. Скачано со страницы настроек; положите файл рядом с index.html.
 window.RESERVE_SETTINGS = {
   "version": 1,
-  "updatedAt": "2026-12-19T06:22:25.685Z",
+  "updatedAt": "2026-12-19T12:01:37.482Z",
   "states": {
     "12621.01.00.001-01 Ключ S10 удлиненный": "main",
     "Балка узкая SU-B": "remove",
@@ -3964,7 +3965,7 @@ window.RESERVE_SETTINGS = {
     "Перемычка задняя верхняя Y2DM пластинчатая": "main",
     "Перемычка задняя верхняя Y2DM-L пластинчатая": "main",
     "Перемычка задняя нижняя Y2DM пластинчатая": "main",
-    "Перемычка задняя нижняя Y2DM-L пластинчатая": "main",
+    "Перемычка задняя нижняя Y2DM-L пластинчатая": "yoga",
     "Перемычка задняя SKB1,2 пластинчатая": "main",
     "Перемычка задняя SKL1,2 пластинчатая": "main",
     "Перемычка задняя SKM3 пластинчатая": "main",
@@ -3981,7 +3982,7 @@ window.RESERVE_SETTINGS = {
     "Пластина декоративная Y4DT": "yoga",
     "Пластина крепежная подставки для ног": "main",
     "Пластина нижняя T подлокотника широкая": "main",
-    "Пластина ограничителя": "main",
+    "Пластина ограничителя": "yoga",
     "Пластина переходная для барной пиастры": "main",
     "Пластина подлокотника 4D": "main",
     "Пластина подлокотника 5D new левая": "main",
@@ -4630,50 +4631,66 @@ window.RESERVE_SETTINGS = {
     });
     rows = rows.filter((row) => !pairUsed.has(row)).concat(pairRows);
 
-    // 10. ОПС Yoga 4D: ч/м + б/м => одна строка «ч/м+б/м», количество «X+Y».
-    const opsGroups = new Map();
+    // 10. Все б/м-позиции: ч/м + б/м (или ч/э + б/м) => одна строка, количество «X+Y».
+    //     Например: «Пластина подлокотника 6D | ч/м+б/м | 64+4», «ОПС Yoga 4D … | ч/м+б/м | 7+1».
+    const bmGroups = new Map();
     rows.forEach((row) => {
-      if (!isOpsName(row.name)) return;
-      row.block = 'main';
-      if (!opsGroups.has(row.name)) opsGroups.set(row.name, []);
-      opsGroups.get(row.name).push(row);
+      if (isOpsName(row.name) || FORCE_MAIN_ITEMS.has(canonicalItemName(row.name))) row.block = 'main';
+      if (!bmGroups.has(row.name)) bmGroups.set(row.name, []);
+      bmGroups.get(row.name).push(row);
     });
-    const opsUsed = new Set();
-    const opsRows = [];
-    opsGroups.forEach((group, name) => {
-      const chm = group.filter((r) => r.char === 'ч/м' && !r.isBlank);
+    const bmUsed = new Set();
+    const bmRows = [];
+    bmGroups.forEach((group, name) => {
       const bm = group.filter((r) => r.char === 'б/м' && !r.isBlank);
-      if (chm.length && bm.length) {
-        const sumFor = (list) => {
-          let sum = 0;
-          for (const r of list) {
-            const n = qtyNumber(r.qty);
-            if (n == null) return list.map((x) => qtyText(x.qty)).join('+');
-            sum += n;
-          }
-          return sum;
-        };
-        const a = sumFor(chm);
-        const b = sumFor(bm);
-        const qty = qtyText(a) + '+' + qtyText(b);
-        opsRows.push({
-          rawName: name,
-          rawChar: 'ч/м+б/м',
-          name,
-          char: 'ч/м+б/м',
-          qty,
-          rowIndex: chm[0].rowIndex,
-          isBlank: false,
-          state: chm[0].state,
-          stateKey: name,
-          block: 'main',
-          kind: 'ops',
-          sources: [].concat(chm, bm).map((r) => r.rawName)
-        });
-        chm.concat(bm).forEach((r) => opsUsed.add(r));
+      if (!bm.length) return;
+      const chm = group.filter((r) => r.char === 'ч/м' && !r.isBlank);
+      const che = group.filter((r) => r.char === 'ч/э' && !r.isBlank);
+      let otherChar = chm.length ? 'ч/м' : (che.length ? 'ч/э' : '');
+      let other = chm.length ? chm : che;
+      // Если в этот день есть только б/м (ч/м и ч/э нет) — всё равно показываем в формате «ч/м+б/м» с «0+X».
+      if (!other.length) {
+        otherChar = 'ч/м';
+        other = [];
       }
+
+      // Объединяем только если все строки в одном блоке (основной список / йога / каркасы).
+      const allForBlock = [].concat(other, bm);
+      const blocks = new Set(allForBlock.map((r) => r.block));
+      if (blocks.size !== 1) return;
+      const block = allForBlock[0].block;
+      const sourceRow = other.length ? other[0] : bm[0];
+
+      const sumFor = (list) => {
+        let sum = 0;
+        for (const r of list) {
+          const n = qtyNumber(r.qty);
+          if (n == null) return list.map((x) => qtyText(x.qty)).join('+');
+          sum += n;
+        }
+        return sum;
+      };
+      const a = other.length ? sumFor(other) : 0;
+      const b = sumFor(bm);
+      const qty = qtyText(a) + '+' + qtyText(b);
+      const mergedChar = otherChar + '+б/м';
+      bmRows.push({
+        rawName: name,
+        rawChar: mergedChar,
+        name,
+        char: mergedChar,
+        qty,
+        rowIndex: sourceRow.rowIndex,
+        isBlank: false,
+        state: sourceRow.state,
+        stateKey: sourceRow.stateKey,
+        block,
+        kind: isOpsName(name) ? 'ops' : 'bm',
+        sources: allForBlock.map((r) => r.rawName)
+      });
+      other.concat(bm).forEach((r) => bmUsed.add(r));
     });
-    rows = rows.filter((row) => !opsUsed.has(row)).concat(opsRows);
+    rows = rows.filter((row) => !bmUsed.has(row)).concat(bmRows);
 
     // 11. Каркасы — всегда в блоке «Каркасы», даже если отмечены как йога.
     sortByName(rows);
@@ -4703,7 +4720,7 @@ window.RESERVE_SETTINGS = {
     const sub1 = carcass.find((r) => isSub1Name(r.name));
     const order = [];
     if (sub1 && carcassMap.has(sub1.char)) order.push(sub1.char);
-    ['ч/м', 'б/м', 'хром'].forEach((c) => { if (carcassMap.has(c) && order.indexOf(c) === -1) order.push(c); });
+    ['ч/м', 'ч/м+б/м', 'ч/э', 'ч/э+б/м', 'б/м', 'хром'].forEach((c) => { if (carcassMap.has(c) && order.indexOf(c) === -1) order.push(c); });
     carcassMap.forEach((_, c) => { if (order.indexOf(c) === -1) order.push(c); });
     const carcassGroups = order.map((char) => {
       const list = carcassMap.get(char).slice();
